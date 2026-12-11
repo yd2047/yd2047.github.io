@@ -1,0 +1,72 @@
+:root {
+  --paper: #fcfcfc;
+  --ink: #465979;
+  --rail: 25%;
+  font: 16px/1.4 "Helvetica Neue", Arial, "PingFang SC", sans-serif;
+  color: var(--ink);
+  background: #a8a89a;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: none; padding: 0; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px }
+.mono, .nav, .index, .foot, .stamp { font-family: "SFMono-Regular", Consolas, "Liberation Mono", "PingFang SC", monospace }
+main { position: relative; height: 100vh; height: 100svh; min-height: 360px; overflow: hidden; background: var(--paper); }
+.field { position: absolute; inset: 0 var(--rail) 0 0; isolation: isolate; overflow: hidden; transition: right .55s ease; }
+.mast { position: absolute; inset: 8px 13px auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+h1 { font: normal clamp(1.9rem, 2.9vw, 3.5rem)/1 Georgia, "Times New Roman", serif; letter-spacing: -.08em; }
+.stamp { font-size: .79rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.expand { width: 34px; height: 34px; display: grid; place-items: center; justify-self: end; }
+.expand::after { content: ''; width: 8px; height: 8px; background: #202125; }
+.expand[aria-pressed=true]::after { background: none; border: 1px solid currentColor }
+.clock { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.hand { position:absolute; top:51%; left:50%; height:var(--length); width:var(--width); background:var(--color); transform-origin:50% 100%; transform:translate(-50%,-100%) rotate(var(--angle,0deg)); }
+.hour { --length:min(35svh,21vw); --width:2.2px; --color:#8292b2 }
+.minute { --length:min(49svh,32vw); --width:2px; --color:#9ba9c7 }
+.second { --length:115vmax; --width:1px; --color:#a9acb3 }
+.nav { position: absolute; left: 12px; top: 51%; transform: translateY(-50%); display: grid; justify-items: start; font-size: .79rem; }
+.nav button { padding: 4px 8px; line-height: 1.25; }
+.nav button[aria-current] { font-weight: 700 }
+.nav button:focus-visible { outline: none; text-decoration: underline; text-underline-offset: .25em }
+.foot { position: absolute; bottom: 10px; left: 18px; font-size: .73rem; }
+.index { position: absolute; right: 15px; top: 51%; width: clamp(138px, 13vw, 228px); height: 290px; max-height: 54%; transform: translateY(-50%); overflow: hidden; touch-action: pan-x; mask-image:linear-gradient(transparent,black 13%,black 87%,transparent); }
+.index-item { position: absolute; left: 0; right: 0; top: 50%; padding: 4px 4px 4px 16px; text-align: left; font-size: .82rem; line-height: 1.45; text-wrap: pretty; }
+.index-item::before { content: ''; position: absolute; top: 50%; left: 3px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; transform: translateY(-50%); opacity: 0; }
+.index-item[aria-current=true]::before { opacity: 1 }
+.index-item:hover, .index-item:focus-visible { opacity: 1 !important }
+.reel { position: absolute; inset: 0 0 0 auto; width: var(--rail); touch-action: none; overflow: hidden; background:#080424; transition: transform .55s ease; }
+.slide { position: absolute; width: 100%; left: 0; top: 50%; aspect-ratio: 1; overflow: hidden; text-align: left; cursor: pointer; user-select: none; }
+.reel:active .slide { cursor: grabbing }
+.slide .number { position: absolute; bottom: 15px; left: 15px; color: #fff; font-size: .75rem; letter-spacing: .04em; }
+.color0 { background:linear-gradient(154deg,#6b82bc 2%,#455a91 38%,#223462 66%,#080424 95%) }
+.color1 { background:linear-gradient(146deg,#aca190,#a79b8b 46%,#8f8372 100%) }
+.color1 .number { color:#302b28 }
+.color2 { background:linear-gradient(157deg,#030000,#100d14 70%,#080424) }
+.color3 { background:linear-gradient(142deg,#e2aa91,#a44a85 47%,#903375 72%,#4e1f3c) }
+.pause { position:absolute; bottom:12px; right:12px; width:36px; height:36px; border:1px solid #ffffff75; border-radius:50%; color:white; background:#16162970; display:grid; place-items:center; }
+.pause::after { content:''; width:6px; height:10px; border-inline:2px solid currentColor; }
+.pause[aria-pressed=true]::after { border:0; width:0; height:0; border-left:7px solid currentColor; border-block:5px solid transparent; margin-left:2px; }
+.focus-view .field { right:0 }.focus-view .reel { transform:translateX(100%) }
+.focus-view .nav,.focus-view .index,.focus-view .foot { visibility:hidden }
+dialog { border:1px solid #d0d6e2; background:var(--paper); color:var(--ink); width:min(370px,calc(100% - 32px)); padding:24px; border-radius:14px; }
+dialog::backdrop { background:#46597925 }
+.dialog-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem }
+.dialog-head h2 { font:normal 2rem Georgia,serif; }.close { padding:6px; text-decoration:underline; text-underline-offset:4px; }
+@media(max-width:720px) {
+  :root { --rail:23% }
+  .mast { inset:9px 9px auto }.stamp { font-size:.72rem }
+  .nav { left:7px; top:48% }.nav button { min-height:34px }
+  .index { left:10px; right:10px; width:auto; top:auto; bottom:38px; height:150px; max-height:27%; transform:none; }
+  .foot { bottom:10px; left:12px; font-size:.69rem }.slide { aspect-ratio:auto; height:36svh }.slide .number { bottom:10px; left:9px }
+  .pause { right:8px; bottom:10px }.hour { --length:22vw }.minute { --length:32vw }
+  .hand { top:43% }
+}
+@media(prefers-reduced-motion:reduce) { .field,.reel { transition:none } }
+.falling-pieces { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.slide:focus-visible { outline:2px solid white; outline-offset:-4px }
+.project { min-height:100svh; height:auto; padding:clamp(22px,5vw,80px); display:grid; grid-template-rows:auto 1fr; gap:3rem; }
+.project header { display:flex; justify-content:space-between; align-items:center }
+.project a { color:inherit; text-underline-offset:.25em }
+.project article { align-self:center; margin-bottom:12svh; max-width:52rem }
+.project h1 { font-size:clamp(2rem,5vw,4.5rem); line-height:1.23; letter-spacing:-.04em; overflow-wrap:anywhere }
+.project p { margin-top:1.5rem; color:#67758b; font-size:.9rem }
