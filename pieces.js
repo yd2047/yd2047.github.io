@@ -2,6 +2,7 @@
 function createFallingPieces(canvas, hands) {
   const ctx = canvas.getContext('2d');
   const pieces = [];
+  const shards = [];
   const palette = [
     ['#f7be8b', '#d35a8a'], ['#98cfe9', '#6764b1'],
     ['#abd9bf', '#3e92a3'], ['#f6d77e', '#e68b6e'],
@@ -37,23 +38,70 @@ function createFallingPieces(canvas, hands) {
       return {x:radius * Math.cos(theta), y:radius * Math.sin(theta)};
     });
     const colors = palette[Math.floor(random(0, palette.length))];
-    const fill = ctx.createLinearGradient(-radius, -radius, radius, radius);
-    fill.addColorStop(0, colors[0]);
-    fill.addColorStop(1, colors[1]);
     pieces.push({
       x:random(radius, width-radius), y:-radius,
       vx:random(-20,20), vy:random(12,32), angle:random(0, 2*Math.PI),
-      spin:random(-1.6,1.6), radius, vertices, fill
+      spin:random(-1.6,1.6), radius, vertices, colors, fill:gradient(radius, colors)
     });
   }
 
-  function collide(p, wall) {
+  function gradient(radius, colors) {
+    const fill = ctx.createLinearGradient(-radius, -radius, radius, radius);
+    fill.addColorStop(0, colors[0]);
+    fill.addColorStop(1, colors[1]);
+    return fill;
+  }
+
+  function shatter(p, i) {
+    pieces.splice(i, 1);
+    const rim = p.vertices.length ? p.vertices.flatMap((a,n) => {
+      const b = p.vertices[(n+1) % p.vertices.length];
+      return p.vertices.length > 4 ? [a] : [a,{x:(a.x+b.x)/2,y:(a.y+b.y)/2}];
+    }) : Array.from({length:8}, (_, n) => {
+      const theta = n * Math.PI / 4;
+      return {x:p.radius*Math.cos(theta), y:p.radius*Math.sin(theta)};
+    });
+    const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+    for (let n=0; n<rim.length; n++) {
+      const a = rim[n], b = rim[(n+1) % rim.length];
+      const x = (a.x+b.x)/3, y = (a.y+b.y)/3;
+      const dx = x*cos-y*sin, dy = x*sin+y*cos;
+      const direction = Math.atan2(dy,dx) + random(-.24,.24);
+      const burst = random(64,135);
+      shards.push({
+        x:p.x+dx, y:p.y+dy, angle:p.angle,
+        vx:p.vx*.35 + Math.cos(direction)*burst,
+        vy:p.vy*.3 + Math.sin(direction)*burst - 34,
+        radius:p.radius, spin:random(-9,9),
+        vertices:[{x:-x,y:-y}, {x:a.x-x,y:a.y-y}, {x:b.x-x,y:b.y-y}],
+        fill:gradient(p.radius*.65,p.colors)
+      });
+    }
+    if (shards.length > 168) shards.splice(0,shards.length-168);
+  }
+
+  function pieceAt(x, y) {
+    for (let i=pieces.length-1; i>=0; i--) {
+      const p = pieces[i];
+      const dx = x-p.x, dy = y-p.y;
+      if (dx*dx+dy*dy > p.radius*p.radius) continue;
+      const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+      const localX = dx*cos + dy*sin, localY = -dx*sin + dy*cos;
+      if (p.vertices.every((a,j) => {
+        const b = p.vertices[(j+1) % p.vertices.length];
+        return (b.x-a.x)*(localY-a.y)-(b.y-a.y)*(localX-a.x) >= 0;
+      })) return i;
+    }
+    return -1;
+  }
+
+  function contact(p, wall) {
     // Nearest point on the finite hand, including its two ends.
     const reach = Math.max(0, Math.min(wall.length, (p.x-pivotX)*wall.x + (p.y-pivotY)*wall.y));
     const dx = p.x - pivotX - reach * wall.x;
     const dy = p.y - pivotY - reach * wall.y;
     const distance = Math.hypot(dx, dy);
-    if (distance > p.radius + 1) return;
+    if (distance > p.radius + 2) return;
     const nx = distance > .0001 ? dx/distance : -wall.y;
     const ny = distance > .0001 ? dy/distance : wall.x;
     let cx = -nx*p.radius;
@@ -70,7 +118,10 @@ function createFallingPieces(canvas, hands) {
       }
     }
     const penetration = depth + .7 - distance;
-    if (penetration <= 0) return;
+    if (penetration >= -1.2) return {reach, nx, ny, cx, cy, penetration, wall};
+  }
+
+  function resolve(p, {reach, nx, ny, cx, cy, penetration, wall}) {
     p.x += penetration*nx;
     p.y += penetration*ny;
     // Resolve the contact against the moving surface of the rotating hand.
@@ -109,8 +160,9 @@ function createFallingPieces(canvas, hands) {
 
   function update(dt, angles, reduceMotion) {
     if (reduceMotion) {
-      if (pieces.length) ctx.clearRect(0,0,width,height);
+      if (pieces.length || shards.length) ctx.clearRect(0,0,width,height);
       pieces.length = 0;
+      shards.length = 0;
       return;
     }
     untilSpawn -= dt;
@@ -131,20 +183,48 @@ function createFallingPieces(canvas, hands) {
         wall.x = Math.sin(theta);
         wall.y = -Math.cos(theta);
       }
-      for (const p of pieces) {
+      for (let n=pieces.length-1; n>=0; n--) {
+        const p = pieces[n];
         p.vy += 245*step;
         p.x += p.vx*step;
         p.y += p.vy*step;
         p.angle += p.spin*step;
-        for (const wall of walls) collide(p,wall);
+        const contacts = walls.map(wall => contact(p, wall)).filter(Boolean);
+        // A single impact bounces. Two facing contacts can squeeze the piece.
+        const pinched = contacts.some((a,j) => contacts.slice(j+1).some(b =>
+          a.nx*b.nx+a.ny*b.ny < -.25 && a.penetration+b.penetration > .1));
+        if (pinched) {
+          shatter(p,n);
+          continue;
+        }
+        for (const wall of walls) {
+          const hit = contact(p,wall);
+          if (hit?.penetration > 0) resolve(p,hit);
+        }
         if (p.x < p.radius) { p.x = p.radius; p.vx = Math.abs(p.vx)*.5; }
         if (p.x > width-p.radius) { p.x = width-p.radius; p.vx = -Math.abs(p.vx)*.5; }
       }
+    }
+    for (let i=shards.length-1; i>=0; i--) {
+      const shard = shards[i];
+      shard.vy += 320*dt;
+      shard.x += shard.vx*dt;
+      shard.y += shard.vy*dt;
+      shard.angle += shard.spin*dt;
+      if (shard.y-shard.radius > height) shards.splice(i,1);
+      else draw(shard);
     }
     for (let i=pieces.length-1; i>=0; i--) {
       if (pieces[i].y-pieces[i].radius > height) pieces.splice(i,1);
       else draw(pieces[i]);
     }
   }
-  return {update};
+  return {
+    update,
+    hasPieceAt(x,y) { return pieceAt(x,y) >= 0; },
+    breakAt(x,y) {
+      const i = pieceAt(x,y);
+      if (i >= 0) shatter(pieces[i],i);
+    }
+  };
 }

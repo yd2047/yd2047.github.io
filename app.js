@@ -20,6 +20,9 @@ const labels = [];
 const slides = [];
 const wrap = (value, total) => ((value % total) + total) % total;
 const nearest = (value, total) => wrap(value + total / 2, total) - total / 2;
+function workNumber(index) {
+  return String(index + 1).padStart(2, '0');
+}
 function select(i) {
   target = position + nearest(i - position, names.length);
   if (reduced.matches) position = target;
@@ -28,7 +31,7 @@ function select(i) {
 for (const [i, name] of names.entries()) {
   const label = document.createElement('button');
   label.className = 'index-item';
-  label.textContent = name;
+  label.textContent = workNumber(i) + '｜' + name;
   label.onclick = () => select(i);
   index.append(label);
   labels.push(label);
@@ -37,12 +40,12 @@ for (const [i, name] of names.entries()) {
 for (let n = 0; n < 16; n++) {
   const i = n % names.length;
   const panel = document.createElement('a');
-  const number = String(i + 1).padStart(2, '0');
+  const number = workNumber(i);
   panel.href = 'works/' + number + '/index.html';
   panel.draggable = false;
   panel.setAttribute('aria-label', '打开作品：' + names[i]);
   panel.className = 'slide color' + i;
-  panel.innerHTML = '<span class="number mono">' + String(i + 1).padStart(2, '0') + '</span>';
+  panel.innerHTML = '<span class="number mono">' + number + '</span>';
   reel.insertBefore(panel, pause);
   slides.push(panel);
 }
@@ -87,12 +90,7 @@ function frame(now) {
     position += dt / 13000;
   }
   render();
-  const seconds = Date.now() / 1000 + 8 * 3600;
-  const angles = [(seconds % 43200) / 120, (seconds % 3600) / 10, (seconds % 60) * 6];
-  hands.forEach((hand, i) => hand.style.setProperty('--angle', angles[i] + 'deg'));
-  if (entrancePlayed && now >= particlesStart && !document.hidden && !dialog.open) {
-    fallingPieces.update(dt / 1000, angles, reduced.matches);
-  }
+  updateClock(now, dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -174,14 +172,34 @@ const hands = [...document.querySelectorAll('.hand')];
 const digital = $('.stamp');
 const formatter = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Shanghai',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit' });
 let timer;
-function handAngles(time) {
-  const [h, m, s] = time.split(':').map(Number);
-  const mins = m + s / 60;
-  return [(h % 12 + mins / 60) * 30, mins * 6, s * 6];
+function liveAngles(timestamp = Date.now()) {
+  const seconds = timestamp / 1000 + 8 * 3600;
+  return [(seconds % 43200) / 120, (seconds % 3600) / 10, (seconds % 60) * 6];
 }
 
-// Let the live clock keep ticking underneath the one-time entrance.
+function updateClock(now, dt) {
+  const angles = liveAngles();
+  hands.forEach((hand,i) => hand.style.setProperty('--angle', angles[i] + 'deg'));
+  if (entrancePlayed && now >= particlesStart && !document.hidden && !dialog.open) {
+    fallingPieces.update(dt/1000, angles, reduced.matches);
+  }
+}
+
 const fallingPieces = createFallingPieces($('.falling-pieces'), hands);
+const clockField = $('.field');
+function withPieceCoordinates(event, action) {
+  if (event.target.closest('button, a') || reduced.matches) return false;
+  const bounds = clockField.getBoundingClientRect();
+  return action(event.clientX - bounds.left, event.clientY - bounds.top);
+}
+clockField.addEventListener('pointermove', event => {
+  clockField.classList.toggle('piece-hover', Boolean(withPieceCoordinates(event, fallingPieces.hasPieceAt)));
+});
+clockField.addEventListener('pointerleave', () => clockField.classList.remove('piece-hover'));
+clockField.addEventListener('click', event => {
+  withPieceCoordinates(event, fallingPieces.breakAt);
+  clockField.classList.remove('piece-hover');
+});
 let particlesStart = Infinity;
 let entrancePlayed = false;
 let entranceAnimations = [];
@@ -191,7 +209,7 @@ function playEntrance() {
   const duration = reduced.matches ? 0 : 1650;
   particlesStart = performance.now() + duration;
   if (reduced.matches) return;
-  const landing = handAngles(formatter.format(new Date(Date.now() + duration)));
+  const landing = liveAngles(Date.now() + duration);
   const transform = angle => 'translate(-50%, -100%) rotate(' + angle + 'deg)';
   entranceAnimations = hands.map((hand, i) => {
     const start = [-40, 35, 130][i];
@@ -203,18 +221,19 @@ function playEntrance() {
   });
 }
 reduced.addEventListener('change', () => {
-  if (reduced.matches) entranceAnimations.forEach(animation => animation.cancel());
+  if (!reduced.matches) return;
+  entranceAnimations.forEach(animation => animation.cancel());
 });
 function tick() {
   clearTimeout(timer);
   const now = new Date();
   const time = formatter.format(now);
-  handAngles(time).forEach((angle,i) => hands[i].style.setProperty('--angle', angle + 'deg'));
   digital.textContent = '[' + time + ']';
   digital.dateTime = now.toISOString();
   if (!document.hidden) timer = setTimeout(tick, 1004 - Date.now() % 1000);
 }
 tick();
+updateClock(performance.now(), 0);
 playEntrance();
 document.addEventListener('visibilitychange', tick);
 document.addEventListener('visibilitychange', playEntrance);
